@@ -1,17 +1,149 @@
-research_task:
-  description: >
-    Conduct a thorough research about {topic}
-    Make sure you find any interesting and relevant information given
-    the current year is {current_year}.
-  expected_output: >
-    A list with 10 bullet points of the most relevant information about {topic}
-  agent: researcher
+- task_name: intake_claims
+  description: |
+    Your task is to take the provided raw JSON string of claims data and process it.
+    1. Use the `ReadClaimsTool` to parse this string into a list of claim dictionaries.
+    2. For each parsed claim, use the `CategorizeClaimTool` to assign a 'category' (e.g., 'outpatient', 'inpatient', 'pharmacy', 'other').
+    3. Crucially, examine each claim for the presence of ALL essential fields:
+       'claim_id', 'member_id', 'provider_id', 'procedure_code', 'diagnosis_code', 'cost', 'date_of_service', 'claim_type'.
+    4. If ANY of these essential fields are missing for a claim, set that claim's 'initial_status' to 'needs_review_missing_fields'
+       and add a 'reason' field explaining which fields are missing (e.g., 'Missing claim_id, provider_id').
+    5. Otherwise, if all essential fields are present, set 'initial_status' to 'parsed'.
+  expected_output: |
+    A JSON string representing a list of dictionaries, where each dictionary is a parsed claim.
+    Each claim dictionary MUST include all original fields plus a new 'category' field (e.g., 'outpatient')
+    and an 'initial_status' field ('parsed' or 'needs_review_missing_fields').
+    If 'initial_status' is 'needs_review_missing_fields', a 'reason' field must also be included.
+    Example JSON Output:
+    [
+      {"claim_id": "CLM001", ..., "category": "outpatient", "initial_status": "parsed"},
+      {"claim_id": "CLM00X", ..., "initial_status": "needs_review_missing_fields", "reason": "Missing provider_id"}
+    ]
+  agent: Claim Intake Specialist
+  context: []
+  output_file: intake_output.json
 
-reporting_task:
-  description: >
-    Review the context you got and expand each topic into a full section for a report.
-    Make sure the report is detailed and contains any and all relevant information.
-  expected_output: >
-    A fully fledged report with the main topics, each with a full section of information.
-    Formatted as markdown without '```'
-  agent: reporting_analyst
+- task_name: validate_claims
+  description: |
+    Process the list of structured claims received from the Claim Intake Specialist.
+    For EACH claim in the list:
+    1. If its 'initial_status' is 'needs_review_missing_fields', propagate this status:
+       Set 'validation_status' to 'invalid_missing_fields' and use the existing 'reason' as 'validation_reason'.
+       No further validation is needed for these claims.
+    2. If 'initial_status' is 'parsed', proceed with detailed validation:
+       - Use `ValidateProcedureCodeTool` for 'procedure_code'. If invalid, add 'invalid_procedure_code' to 'validation_status' and 'Invalid CPT code' to 'validation_reason'.
+       - Use `ValidateDiagnosisCodeTool` for 'diagnosis_code'. If invalid, add 'invalid_diagnosis_code' to 'validation_status' and 'Invalid ICD code' to 'validation_reason'.
+       - Use `CheckMemberEligibilityTool` for 'member_id'. If ineligible, add 'ineligible_member' to 'validation_status' and the tool's reason to 'validation_reason'.
+       - If ALL checks pass (i.e., no validation issues), set 'validation_status' to 'valid' and 'validation_reason' to 'N/A'.
+       - If multiple validation issues are found for a single claim, combine all 'validation_status' types (comma-separated)
+         and their corresponding 'validation_reason' strings (comma-separated).
+  expected_output: |
+    A JSON string representing a list of claim dictionaries. Each dictionary will be updated
+    with a 'validation_status' (e.g., 'valid', 'invalid_procedure_code', 'ineligible_member', 'invalid_missing_fields', etc.)
+    and an optional 'validation_reason' field providing details for invalid claims.
+    Example JSON Output:
+    [
+      {"claim_id": "CLM001", ..., "validation_status": "valid", "validation_reason": "N/A"},
+      {"claim_id": "CLM003", ..., "validation_status": "invalid_procedure_code", "validation_reason": "Invalid CPT code"}
+    ]
+  agent: Claim Validation Expert
+  context:
+    - intake_claims
+  output_file: validation_output.json
+
+- task_name: detect_anomalies
+  description: |
+    Analyze the validated claims for potential anomalies.
+    For EACH claim in the list, ONLY if its 'validation_status' is 'valid' AND 'initial_status' was 'parsed':
+    1. Compare 'cost' against the average for its 'procedure_code' using `GetAverageCostTool`.
+       If 'cost' is 3 times higher than the average cost, set 'anomaly_reason' to 'high_cost' and 'anomaly_score' to 80.
+    2. If no high cost anomaly is found for a valid claim, set 'anomaly_score' to 0 and 'anomaly_reason' to 'none'.
+    3. Claims that were NOT 'valid' from the previous validation step (i.e., 'validation_status' is not 'valid')
+       should be passed through with 'anomaly_score': 0 and 'anomaly_reason': 'not_applicable'.
+  expected_output: |
+    A JSON string representing a list of claim dictionaries. Each claim that was previously validated as 'valid'
+    will be updated with an 'anomaly_score' (integer, 0-100) and an 'anomaly_reason' (string, e.g., 'high_cost', or 'none').
+    Claims not passing validation should have 'anomaly_score': 0 and 'anomaly_reason': 'not_applicable'.
+    Example JSON Output:
+    [
+      {"claim_id": "CLM001", ..., "anomaly_score": 0, "anomaly_reason": "none"},
+      {"claim_id": "CLM007", ..., "anomaly_score": 80, "anomaly_reason": "high_cost"}
+    ]
+  agent: Claims Anomaly Investigator
+  context:
+    - validate_claims
+  output_file: anomaly_output.json
+
+- task_name: generate_explanations
+  description: |
+    For each claim in the provided list, if its 'anomaly_score' is greater than 0
+    AND 'anomaly_reason' is not 'none' or 'not_applicable':
+    Generate a clear, concise, natural language explanation for the identified anomaly.
+    The explanation should be based on the claim's 'anomaly_reason' and other relevant claim details
+    (e.g., cost, procedure code, and specifically mention the '3 times higher' threshold for cost).
+    Add this explanation to the claim dictionary as a new field called 'anomaly_explanation'.
+    If a claim has no anomaly (score 0 or 'anomaly_reason' is 'none' or 'not_applicable'),
+    the 'anomaly_explanation' field should be set to 'N/A'.
+  expected_output: |
+    A JSON string representing a list of claim dictionaries, each updated with an 'anomaly_explanation' field.
+    Example JSON Output:
+    [
+      {"claim_id": "CLM001", ..., "anomaly_explanation": "N/A"},
+      {"claim_id": "CLM007", ..., "anomaly_reason": "high_cost",
+        "anomaly_explanation": "Claim cost ($350) for procedure 99213 is significantly higher than the average expected cost ($100), exceeding the 3x threshold."}
+    ]
+  agent: Anomaly Explanation Generator
+  context:
+    - detect_anomalies
+  output_file: explanation_output.json
+
+- task_name: route_claims
+  description: |
+    Determine the final routing status for each claim based on its validation and anomaly status.
+    For EACH claim in the list:
+    1. If 'validation_status' is 'valid' AND 'anomaly_score' is 0 (or 'anomaly_reason' is 'none' for valid claims),
+       assign a 'final_routing' status of 'approved'.
+    2. Otherwise (if 'validation_status' is NOT 'valid' OR 'anomaly_score' is greater than 0),
+       assign a 'final_routing' status of 'audit'.
+    The agent's role here is to *determine* the routing status and include it in the output JSON.
+    It does *not* interact with external saving queues via tools.
+  expected_output: |
+    A JSON string representing a list of claim dictionaries, each updated with a 'final_routing' status ('approved' or 'audit').
+    Example JSON Output:
+    [
+      {"claim_id": "CLM001", ..., "final_routing": "approved"},
+      {"claim_id": "CLM003", ..., "final_routing": "audit"}
+    ]
+  agent: Claims Routing Coordinator
+  context:
+    - generate_explanations
+  output_file: routing_output.json
+
+- task_name: summarize_audit
+  description: |
+    From the list of claims, filter for ONLY those that have a 'final_routing' status of 'audit'.
+    Collect these flagged claims, ensuring all their details are present: 'claim_id', 'member_id', 'provider_id',
+    'cost', 'validation_status', 'validation_reason', 'anomaly_reason', and 'anomaly_explanation'.
+    Use the `GenerateAuditReportTool` (passing the list of filtered flagged claims) to create a comprehensive,
+    human-readable summary report in markdown format.
+    The report should group claims by provider and the primary reason for flagging (validation issue or anomaly),
+    and include the generated explanations.
+    The final output of this task is the markdown string generated by the tool.
+  expected_output: |
+    A detailed audit summary report in markdown string format.
+    The report should list all claims routed to audit, grouped and categorized for easy review,
+    including their validation reasons, anomaly reasons, and generated explanations.
+    If no claims were routed to audit, the output should be a markdown string stating 'No claims were flagged for audit'.
+    Example Markdown Output:
+    # 🚨 Audit Summary Report 🚨
+    ## Grouped by Provider
+    ### 🧑‍⚕️ Provider ID: `PRV002`
+    - **Claim ID**: `CLM003`
+      - **Cost**: $300
+      - **Validation Status**: `invalid_procedure_code`
+      - **Flagged Reason(s)**: `N/A`
+      - **Anomaly Explanation**: `N/A`
+    ...
+  agent: Audit Reporting Analyst
+  context:
+    - route_claims
+  output_file: audit_summary.md

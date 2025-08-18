@@ -3,11 +3,16 @@ name = "claimproc"
 version = "0.1.0"
 description = "claimproc using crewAI"
 authors = [{ name = "Your Name", email = "you@example.com" }]
-requires-python = ">=3.10,<3.13"
+requires-python = ">3.10" 
 dependencies = [
-    "crewai[tools]>=0.121.1,<1.0.0"
+    "crewai==0.33.1",       
+    "crewai-tools==0.2.1"
+    "python-dotenv>=1.0.0,<2.0.0",
+    "pydantic==1.10.13", 
+    "pandas>=2.0.0,<3.0.0",
+    "langchain-openai>=0.0.8,<0.1.0",
+ "pyyaml>=6.0,<7.0", # ADD THIS LINE
 ]
-
 [project.scripts]
 claimproc = "claimproc.main:run"
 run_crew = "claimproc.main:run"
@@ -21,3 +26,4 @@ build-backend = "hatchling.build"
 
 [tool.crewai]
 type = "crew"
+
