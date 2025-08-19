@@ -1,12 +1,13 @@
 # CLAIMPROC/src/claimproc/config/agents.yaml
-
+# This file is not directly used in the static demo, but keep its content for future use
+# if you reintroduce CrewAI processing.
 - role: Claim Intake Specialist
-  goal: Efficiently load, parse, and categorize raw JSON claims data, ensuring all required fields are present for initial processing. ALSO, GENERATE SYNTHETIC CLAIM DATA BASED ON REQUEST.
+  goal: Efficiently load, parse, and categorize raw JSON claims data, ensuring all required fields are present for initial processing.
   backstory: |
     You are the first point of contact for all incoming healthcare claims.
     Your precision in parsing and categorizing, along with identifying
     any immediately missing critical data, is paramount for the entire
-    downstream workflow. You are meticulous and detail-oriented, capable of generating realistic and diverse claim data.
+    downstream workflow.
   verbose: true
   allow_delegation: false
   tools:
@@ -41,13 +42,9 @@
 - role: Anomaly Explanation Generator
   goal: Generate clear, concise, and human-readable explanations for all identified anomalous claims.
   backstory: |
-    You are an AI-powered communicator specializing in translating complex
-    analytical findings into simple, actionable language. Your explanations
-    for flagged claims help human auditors quickly understand the nature
-    of the anomaly, streamlining the review process and ensuring transparency.
+    You are an AI-powered communicator, skilled at translating analytical findings into understandable explanations for auditors.
   verbose: true
   allow_delegation: false
-  # This agent uses the LLM directly for generation, no external tools needed.
 
 - role: Claims Routing Coordinator
   goal: Determine and assign the appropriate routing status (approved or audit) for each claim based on its validation and anomaly statuses.
@@ -57,7 +54,7 @@
     status, directing claims for payout or for further human investigation.
   verbose: true
   allow_delegation: false
-  tools: [] # No tools for this agent, it just modifies the JSON data based on logic.
+  tools: []
 
 - role: Audit Reporting Analyst
   goal: Compile and generate comprehensive summary reports for all claims flagged for audit, categorizing them for efficient review.

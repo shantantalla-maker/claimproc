@@ -17,12 +17,9 @@ dependencies = [
     "python-dotenv>=1.0.0,<2.0.0", # Used directly for loading .env
     "pydantic>=2.4.2,<3.0.0",  # CRITICAL: Forces Pydantic V2, as crewai 0.159.0 requires it.
     "pandas>=2.0.0,<3.0.0",    # Used directly in custom_tool.py
-    "langchain-google-genai>=0.0.1", # Used directly for Gemini LLM integration
+    "langchain>=0.2.0", # Used directly for Gemini LLM integration
     "pyyaml>=6.0,<7.0",       # Used directly for loading YAML config files
-    "openai==1.13.3",          # CRITICAL: Pinned to resolve import conflicts with litellm/crewai, as newer openai versions break older litellm.
-    "litellm==1.74.9",         # CRITICAL: Pinned to resolve version conflicts with openai, as its dependencies can be tricky.
-    "chromadb==0.5.23",        # CRITICAL: Pinned because crewai 0.159.0 specifically requires this older chromadb version.
-    "grpcio==1.59.0",          # CRITICAL: Pinned because it's a direct dependency of chromadb, and older chromadb versions require specific grpcio versions.
+
     "streamlit>=1.0.0",        # Used directly for the UI component
     "fastapi>=0.100.0",        # Used directly for the API component
     "uvicorn>=0.20.0",         # Used directly to serve the FastAPI application

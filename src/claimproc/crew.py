@@ -1,12 +1,14 @@
-
-
-
 import os
 import yaml
-from typing import List, Type # Ensure Type is imported here as well for consistency
+from typing import List, Type, Dict, Any # Ensure Type, List, Dict, Any are imported
 from crewai import Agent, Task, Crew, Process
-from langchain_google_genai import ChatGoogleGenerativeAI
+# No more langchain_google_genai (for this local-only version)
 from dotenv import load_dotenv
+
+# Import the base LLM class from langchain
+from langchain_core.language_models import BaseChatModel
+# Also need to import AIMessage and HumanMessage for the mock LLM if it uses messages
+from langchain_core.messages import AIMessage, HumanMessage
 
 # Ensure all specific tool classes are imported by name
 from .tools.custom_tool import (
@@ -14,32 +16,103 @@ from .tools.custom_tool import (
     ReadClaimsTool,
     CategorizeClaimTool,
     ValidateProcedureCodeTool,
-    ValidateDiagnosisCodeTool, # This specific tool
+    ValidateDiagnosisCodeTool,
     CheckMemberEligibilityTool,
     GetAverageCostTool,
     GenerateAuditReportTool
 )
 
-load_dotenv()
+load_dotenv() # Ensure .env is loaded
+
+# --- Custom Mock LLM Class ---
+class MockLLM(BaseChatModel):
+    """
+    A simple mock LLM that returns pre-defined responses for testing.
+    It does NOT make any external API calls.
+    """
+    # FIX: Add model_name attribute to satisfy CrewAI's internal checks
+    model_name: str = "mock-gemini-pro-model" # Provide a dummy model name
+
+    def __init__(self, response_text: str = "Mock LLM response."):
+        super().__init__()
+        self._response_text = response_text
+
+    @property
+    def _llm_type(self) -> str:
+        return "mock"
+
+    def invoke(self, input: str, config=None):
+        # This is for direct .invoke() calls
+        return self._response_text
+
+    def _generate(self, messages: List[List[str]], stop: List[str] | None = None, **kwargs) -> Any: # Update type hints for messages
+        # This method is often called by LangChain's internal logic.
+        # We need to return a structure that mimics a chat completion response,
+        # especially for the initial JSON generation task.
+
+        # For the initial claims generation task, return a mock JSON string.
+        # For other tasks requiring LLM thought (like anomaly explanation), return a generic response.
+        mock_json_claims = """
+[
+ {
+   "claim_id": "MOCK001", "member_id": "MBR001", "provider_id": "PRV001", "procedure_code": "99285", "diagnosis_code": "M54.5", "cost": 1200, "date_of_service": "2025-08-01", "claim_type": "outpatient"
+ },
+ {
+   "claim_id": "MOCK002", "member_id": "MBR002", "provider_id": "PRV001", "procedure_code": "99285", "diagnosis_code": "M54.5", "cost": 400, "date_of_service": "2025-08-02", "claim_type": "outpatient"
+ },
+ {
+   "claim_id": "MOCK003", "member_id": "MBR001", "provider_id": "PRV002", "procedure_code": "INVALID_CPT", "diagnosis_code": "M54.5", "cost": 300, "date_of_service": "2025-08-03", "claim_type": "inpatient"
+ },
+ {
+   "claim_id": "MOCK004", "member_id": "MBR003", "provider_id": "PRV003", "procedure_code": "99213", "diagnosis_code": "J06.9", "cost": 100, "date_of_service": "2025-08-04", "claim_type": "pharmacy"
+ }
+]
+"""
+        # Example of how LangChain's Chat Models expect response in _generate
+        from langchain_core.outputs import ChatGeneration, LLMResult, Generation
+        from langchain_core.messages import AIMessage # Ensure AIMessage is imported
+
+        # If the prompt suggests JSON generation, return mock JSON
+        last_message_content = ""
+        if messages and isinstance(messages[-1], List) and messages[-1]:
+            last_message_content = str(messages[-1][-1])
+        elif messages and hasattr(messages[-1], 'content'): # For AIMessage/HumanMessage objects
+             last_message_content = messages[-1].content
+
+
+        if "json string" in last_message_content.lower() or "generate 8 diverse claims" in last_message_content.lower():
+            response_content = f"```json\n{mock_json_claims}\n```"
+        else:
+            response_content = self._response_text # Fallback for other LLM calls (e.g., agent reasoning)
+
+
+        chat_generation = ChatGeneration(message=AIMessage(content=response_content))
+        llm_result = LLMResult(generations=[[chat_generation]]) # It expects a list of lists of generations
+        return llm_result
+
+    def get_num_tokens(self, text: str) -> int:
+        return len(text.split())
+
+    # Ensure all abstract methods from BaseChatModel are implemented,
+    # or ensure they are not called by CrewAI's flow.
+    # _generate_messages is typically implemented by BaseChatModel itself from _generate,
+    # but some versions might require explicit override if _generate is too simple.
+    # For now, let's ensure _generate is robust.
+
+# --- End Mock LLM Class ---
 
 class ClaimsProcessingCrew:
     def __init__(self):
-        # Clear any OpenAI env vars to avoid conflicts
+        # Clear any LLM API key env vars to avoid conflicts
         os.environ.pop("OPENAI_API_KEY", None)
         os.environ.pop("OPENAI_API_BASE", None)
         os.environ.pop("OPENAI_ORG_ID", None)
+        os.environ.pop("LITELLM_MODEL", None) # Clear any direct litellm model setting
+        os.environ.pop("GOOGLE_API_KEY", None) # Clear Google API key
+        os.environ.pop("GEMINI_API_KEY", None) # Clear Gemini API key
 
-        # IMPORTANT: Configure litellm to explicitly use Google provider
-        # This is the most reliable way to prevent the "LLM Provider NOT provided" error
-        gemini_model_name = os.getenv("GOOGLE_MODEL_NAME", "gemini-pro")
-        os.environ["LITELLM_MODEL"] = f"google/{gemini_model_name}"
-
-        self.llm = ChatGoogleGenerativeAI(
-            model=gemini_model_name, # Use the simple model name here (e.g., "gemini-pro")
-            google_api_key=os.getenv("GOOGLE_API_KEY"),
-            temperature=0.0,
-            convert_system_message_to_human=True # Recommended for some Gemini models
-        )
+        # Instantiate the Mock LLM
+        self.llm = MockLLM(response_text="Agent's thought process or explanation by MockLLM.")
 
         # Define custom tools
         self.custom_tools = [
@@ -52,11 +125,9 @@ class ClaimsProcessingCrew:
             GenerateAuditReportTool()
         ]
 
-        # YAML config paths
         self.agents_config_path = 'src/claimproc/config/agents.yaml'
         self.tasks_config_path = 'src/claimproc/config/tasks.yaml'
 
-        # Load agents and tasks from YAML
         self.agents = self._load_agents_from_yaml()
         self.tasks = self._load_tasks_from_yaml()
 

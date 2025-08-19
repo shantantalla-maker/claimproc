@@ -1,0 +1,86 @@
+[
+  {
+    "claim_id": "CLM001",
+    "final_routing": "approved",
+    "validation_reason": "N/A",
+    "anomaly_reason": "none"
+  },
+  {
+    "claim_id": "CLM002",
+    "final_routing": "approved",
+    "validation_reason": "N/A",
+    "anomaly_reason": "none"
+  },
+  {
+    "claim_id": "MOCK003",
+    "member_id": "MBR001",
+    "provider_id": "PRV002",
+    "procedure_code": "INVALID_CPT",
+    "diagnosis_code": "M54.5",
+    "cost": 300,
+    "date_of_service": "2025-07-17",
+    "claim_type": "inpatient",
+    "category": "inpatient",
+    "initial_status": "parsed",
+    "validation_status": "invalid_procedure_code",
+    "validation_reason": "Invalid CPT code 'INVALID_CPT'.",
+    "anomaly_score": 0,
+    "anomaly_reason": "not_applicable",
+    "anomaly_explanation": "N/A",
+    "final_routing": "audit"
+  },
+  {
+    "claim_id": "MOCK004",
+    "member_id": "MBR003",
+    "provider_id": "PRV003",
+    "procedure_code": "99213",
+    "diagnosis_code": "J06.9",
+    "cost": 100,
+    "date_of_service": "2025-07-18",
+    "claim_type": "pharmacy",
+    "category": "pharmacy",
+    "initial_status": "parsed",
+    "validation_status": "ineligible_member",
+    "validation_reason": "Member MBR003 is ineligible: Inactive policy.",
+    "anomaly_score": 0,
+    "anomaly_reason": "not_applicable",
+    "anomaly_explanation": "N/A",
+    "final_routing": "audit"
+  },
+  {
+    "claim_id": "CLM005",
+    "final_routing": "approved",
+    "validation_reason": "N/A",
+    "anomaly_reason": "none"
+  },
+  {
+    "claim_id": "CLM006",
+    "final_routing": "approved",
+    "validation_reason": "N/A",
+    "anomaly_reason": "none"
+  },
+  {
+    "claim_id": "MOCK007_HIGH_COST",
+    "member_id": "MBR004",
+    "provider_id": "PRV004",
+    "procedure_code": "99213",
+    "diagnosis_code": "M54.5",
+    "cost": 350,
+    "date_of_service": "2025-07-20",
+    "claim_type": "outpatient",
+    "category": "outpatient",
+    "initial_status": "parsed",
+    "validation_status": "valid",
+    "validation_reason": "N/A",
+    "anomaly_score": 80,
+    "anomaly_reason": "high_cost",
+    "anomaly_explanation": "Claim cost ($350) for procedure 99213 is significantly higher (3.5x) than the average expected cost ($100), exceeding the 3x threshold.",
+    "final_routing": "audit"
+  },
+  {
+    "claim_id": "CLM008",
+    "final_routing": "approved",
+    "validation_reason": "N/A",
+    "anomaly_reason": "none"
+  }
+]

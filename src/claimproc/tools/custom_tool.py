@@ -1,15 +1,11 @@
 import json
 import os
 from datetime import datetime, timedelta
-from typing import Type, List, Dict, Any # Ensure Type, List, Dict, Any are imported
+from typing import Type, List, Dict, Any
 from crewai.tools import BaseTool
-from pydantic import BaseModel, Field # Ensure BaseModel and Field are imported
+from pydantic import BaseModel, Field
 
 class ClaimTools:
-    """
-    Utility class holding the core business logic and mock data for claims processing.
-    Contains ONLY the logic necessary for the specified BaseTool wrappers.
-    """
     _MOCK_CPT_CODES = {"99285", "99213", "81002"}
     _MOCK_ICD_CODES = {"M54.5", "J06.9", "I10"}
     _MOCK_MEMBERS = {
@@ -22,7 +18,6 @@ class ClaimTools:
 
     @staticmethod
     def reset_mock_db():
-        """Resets the mock claims database for a clean run. Note: Current tools don't populate this."""
         ClaimTools._MOCK_CLAIMS_DB = []
         print("\n--- Mock Claims Database RESET ---\n")
 
@@ -114,8 +109,7 @@ class ClaimTools:
         report_summary += "\n--- \n*This report highlights potential issues for further review by human auditors.*"
         return report_summary
 
-# --- BaseTool Implementations (Wrappers for ClaimTools logic) ---
-# All BaseTool subclasses must have 'name: str' and 'description: str' with type annotations for Pydantic V2.
+# --- BaseTool Implementations ---
 
 class ReadClaimsInput(BaseModel):
     claims_json_string: str = Field(..., description="A JSON string containing a list of claim dictionaries to be parsed.")
